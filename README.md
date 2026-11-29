@@ -30,7 +30,9 @@ badge chips.
 .\install-monokai-merge.ps1
 ```
 
-### Linux
+### Linux and macOS
+
+The same script serves both.
 
 ```bash
 chmod +x install-monokai-merge.sh
@@ -55,9 +57,14 @@ On Windows the install dir option is `-MergeProgramDir`; the data dir is always
 ### Requirements
 
 - **Windows:** PowerShell 5.1+ and `git` (first run only).
-- **Linux:** `bash`, `awk`, `sed`, and either `unzip` or `python3`. `git` is
-  needed only on the first run, to fetch the upstream theme. `python3` also
-  enables JSON validation of the generated theme.
+- **Linux:** `bash`, `awk`, `sed`; either `unzip` or `python3`.  
+`git` is needed only on the first run, to fetch the upstream theme
+- **macOS:**
+  - git, needed on the first run and comes from Apple's Command Line Tools or Homebrew.
+  - python3` is optional (it only validates the  
+  generated theme) and ships with Command Line Tools.
+  - The stock `/bin/bash` 3.2, BSD `awk` and `sed`,  
+  and `/usr/bin/unzip` are enough.
 
 ## Uninstall
 
@@ -75,7 +82,8 @@ and your `Preferences.sublime-settings` are left alone.
 ## What it installs
 
 Under your Sublime Merge data dir (`%AppData%\Sublime Merge` on Windows,
-`~/.config/sublime-merge` on Linux):
+`~/.config/sublime-merge` on Linux, `~/Library/Application Support/Sublime Merge`
+on macOS):
 
 ```
 Packages/Theme - Merge/
@@ -124,8 +132,9 @@ Full reasoning, the measurements behind it, and the dead ends are in
 
 ```
 install-monokai-merge.ps1     Windows installer
-install-monokai-merge.sh      Linux installer
-tools/test-linux.sh           functional test for the bash installer
+install-monokai-merge.sh      Linux and macOS installer
+tools/test-linux.sh           functional test for the bash installer, on Linux
+tools/test-macos.sh           functional test for the bash installer, on macOS
 tools/probe-control-tree.ps1  control-tree reader, for diagnosing new surfaces
 AGENTS.md                     findings, method, and rules for changes
 .claude/skills/               agent skills: plan review, PR review
@@ -152,6 +161,10 @@ verified against a synthetic install in a Debian WSL guest: it produces
 byte-identical base themes and valid JSON for all 13 files, and `--uninstall`
 leaves nothing behind. It has **not** been run against a real Sublime Merge on
 Linux.
+
+On macOS the same installer was run against a real Sublime Merge and the whole
+UI is dark. That was checked by eye; no pixel counts were measured there.
+`tools/test-macos.sh` covers it against a synthetic install, with no network.
 
 ## Credits
 

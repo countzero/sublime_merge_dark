@@ -8,16 +8,19 @@ natively) load this file.
 
 Scripts that apply a dark theme (Monokai Pro) to **Sublime Merge**, including
 the surfaces that ordinary theme rules cannot reach. Developed against
-**Sublime Merge build 2125, unregistered, Windows**; the Linux installer was
-developed and tested against a synthetic install in a Debian WSL guest.
+**Sublime Merge build 2125, unregistered, Windows**. The Linux installer was
+tested against a synthetic install in a Debian WSL guest. On macOS it has been ran
+against a real Merge (build 2136) and the theme works visually, but not pixel color tested.
 
-There is no application code here. The deliverable is the two installers. They
-generate every theme resource on the target machine, and redistribute none.
+There is no application code here. The deliverable is the two installers (the
+bash one serves Linux and macOS). They generate every theme resource on the
+target machine, and redistribute none.
 
 ```
 install-monokai-merge.ps1     Windows installer (verified end-to-end on real Merge)
-install-monokai-merge.sh      Linux installer   (verified against a synthetic install)
-tools/test-linux.sh           functional test for the bash installer
+install-monokai-merge.sh      Linux and macOS installer (see Portability Notes)
+tools/test-linux.sh           functional test for the bash installer, on Linux
+tools/test-macos.sh           synthetic functional test, run as /bin/bash tools/test-macos.sh
 tools/probe-control-tree.ps1  ctrl+alt+click control-tree reader (see Diagnosis below)
 .claude/skills/               agent skills (see Skills below)
 ```
@@ -208,8 +211,9 @@ Each of these cost real time and produced a confident wrong answer.
 
 ## Portability Notes
 
-Both caught by `tools/test-linux.sh`; both would otherwise have shipped
-silently.
+Each was caught by `tools/test-linux.sh` or `tools/test-macos.sh`; each would
+otherwise have shipped silently. The installer runs under macOS's stock
+`/bin/bash` 3.2 with BSD `sed` and `awk`.
 
 - **No `eval` on resolved colors.** Values like `hsl(285, 5%, 17%)` contain
   parentheses and spaces, which `eval` treats as shell syntax. Read them with
@@ -217,13 +221,19 @@ silently.
 - **No interval expressions in awk.** Debian's default `awk` is `mawk`, where
   `/^[[:space:]]{0,4}\]$/` does not match. Use `[[:space:]]*` and take the last
   match.
+- **No GNU-only `sed`.** `sed '0,/re/s//x/'` is a silent no-op on BSD sed. Use
+  awk.
+- **Bash 3.2 only.** No associative arrays, no `${var,,}`, no `mapfile`.
 - Extraction accepts `unzip` **or** `python3`; `git` is required only when the
   upstream clone is missing.
 
-Linux paths, in probe order. Data dir: `$XDG_CONFIG_HOME/sublime-merge`, then
-`~/.config/sublime_merge`, then the Flatpak location. Install dir:
-`/opt/sublime_merge`, `/usr/lib/sublime-merge`, `/usr/share/sublime-merge`, then
-Flatpak. Both are overridable with `--data-dir` / `--merge-dir`.
+Paths, in probe order; `uname -s` selects the platform. Linux data dir:
+`$XDG_CONFIG_HOME/sublime-merge`, then `~/.config/sublime_merge`, then the
+Flatpak location. Linux install dir: `/opt/sublime_merge`,
+`/usr/lib/sublime-merge`, `/usr/share/sublime-merge`, then Flatpak. macOS data
+dir: `~/Library/Application Support/Sublime Merge`. macOS install dir:
+`/Applications/Sublime Merge.app/Contents/MacOS`, then the same under
+`~/Applications`. Both are overridable with `--data-dir` / `--merge-dir`.
 
 ## Scratch Files
 
@@ -325,8 +335,9 @@ Under `.claude/skills/`, loaded on demand:
    since that copy is version-specific.
 6. Keep the installers idempotent, and keep `--uninstall` in step with whatever
    files they create.
-7. Run `tools/test-linux.sh` after touching the bash installer. It needs a
-   Debian-like guest and the paths at the top adjusted.
+7. Run `tools/test-linux.sh` and `/bin/bash tools/test-macos.sh` after touching
+   the bash installer. The Linux test needs a Debian-like guest and the paths at
+   the top adjusted; the macOS test is synthetic and needs neither.
 
 ## Reference
 
