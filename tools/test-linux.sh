@@ -8,11 +8,22 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # A real Sublime Merge installation is needed for the .sublime-package and, optionally, an
 # existing upstream clone to avoid hitting the network. Override either for your own host.
-: "${SM_PACKAGE:=/mnt/c/Program Files/Sublime Merge/Packages/Theme - Merge.sublime-package}"
-: "${SM_CLONE:=$HOME/.config/sublime-merge/Packages/Monokai Theme}"
+if [ "$(uname -s)" = "Darwin" ]; then
+    : "${SM_PACKAGE:=/Applications/Sublime Merge.app/Contents/MacOS/Packages/Theme - Merge.sublime-package}"
+    : "${SM_CLONE:=$HOME/Library/Application Support/Sublime Merge/Packages/Monokai Theme}"
+else
+    : "${SM_PACKAGE:=/mnt/c/Program Files/Sublime Merge/Packages/Theme - Merge.sublime-package}"
+    : "${SM_CLONE:=$HOME/.config/sublime-merge/Packages/Monokai Theme}"
+fi
 WINPKG="$SM_PACKAGE"
 WINCLONE="$SM_CLONE"
-ROOT=/tmp/smtest
+: "${ROOT:=/tmp/smtest}"
+# macOS keeps the data dir under Library/Application Support; --data-dir is passed either way.
+if [ "$(uname -s)" = "Darwin" ]; then
+    DATA="$ROOT/home/Library/Application Support/Sublime Merge"
+else
+    DATA="$ROOT/home/.config/sublime-merge"
+fi
 
 echo '=== 1. syntax check ==='
 bash -n "$SRC/install-monokai-merge.sh" && echo '  bash -n: OK' || { echo '  bash -n: FAILED'; exit 1; }
@@ -30,56 +41,56 @@ done
 echo
 echo '=== 3. build a synthetic install ==='
 rm -rf "$ROOT"
-mkdir -p "$ROOT/opt/sublime_merge/Packages" "$ROOT/home/.config/sublime-merge/Packages"
+mkdir -p "$ROOT/opt/sublime_merge/Packages" "$DATA/Packages"
 cp "$WINPKG" "$ROOT/opt/sublime_merge/Packages/" || { echo '  could not copy the package'; exit 1; }
 # pre-seed the upstream clone when one is available, so the test needs no network
 if [ -d "$WINCLONE/common" ]; then
-    cp -r "$WINCLONE" "$ROOT/home/.config/sublime-merge/Packages/Monokai Theme"
+    cp -r "$WINCLONE" "$DATA/Packages/Monokai Theme"
 else
     echo "  no local clone at '$WINCLONE'; the installer will clone (needs network)"
 fi
 echo "  package: $(du -h "$ROOT/opt/sublime_merge/Packages/Theme - Merge.sublime-package" | cut -f1)"
-echo "  clone pre-seeded: $([ -d "$ROOT/home/.config/sublime-merge/Packages/Monokai Theme/common" ] && echo yes || echo no)"
+echo "  clone pre-seeded: $([ -d "$DATA/Packages/Monokai Theme/common" ] && echo yes || echo no)"
 
 echo
 echo '=== 4. run the installer ==='
 bash "$SRC/install-monokai-merge.sh" \
     --merge-dir "$ROOT/opt/sublime_merge" \
-    --data-dir "$ROOT/home/.config/sublime-merge"
+    --data-dir "$DATA"
 rc=$?
 echo "  exit code: $rc"
 [ $rc -eq 0 ] || exit 1
 
 echo
 echo '=== 5. files produced ==='
-find "$ROOT/home/.config/sublime-merge/Packages/Theme - Merge" \
-     "$ROOT/home/.config/sublime-merge/Packages/User" -maxdepth 1 -type f \
-    | sort | while read -r f; do printf '  %8d  %s\n' "$(stat -c%s "$f")" "${f#$ROOT/home/.config/sublime-merge/Packages/}"; done
+find "$DATA/Packages/Theme - Merge" \
+     "$DATA/Packages/User" -maxdepth 1 -type f \
+    | sort | while read -r f; do printf '  %8d  %s\n' "$(wc -c < "$f" | tr -d ' ')" "${f#$DATA/Packages/}"; done
 
 echo
 echo '=== 6. the generated fix rules ==='
 grep -nE 'linear_container_control|commit_dialog_summary_container|"class": "header"|"class": "window"|"parents": \[\{"class": "dialog"\}\]' \
-    "$ROOT/home/.config/sublime-merge/Packages/Theme - Merge/Merge.sublime-theme" \
+    "$DATA/Packages/Theme - Merge/Merge.sublime-theme" \
     | sed 's/^/  /'
 
 echo
 echo '=== 7. extends chain ==='
 for f in 'Merge.sublime-theme' 'Merge Dark Base.sublime-theme' 'Merge Base.sublime-theme'; do
-    p="$ROOT/home/.config/sublime-merge/Packages/Theme - Merge/$f"
+    p="$DATA/Packages/Theme - Merge/$f"
     printf '  %-30s %s\n' "$f" "$(grep -m1 '"extends"' "$p" 2>/dev/null || echo '(no extends - root)')"
 done
 
 echo
 echo '=== 8. literal globals resolved? ==='
 grep -m4 -E '"(background|foreground)"' \
-    "$ROOT/home/.config/sublime-merge/Packages/User/Monokai Plus Merge.sublime-color-scheme" | sed 's/^/  /'
+    "$DATA/Packages/User/Monokai Plus Merge.sublime-color-scheme" | sed 's/^/  /'
 
 echo
 echo '=== 9. compare against the Windows-verified output ==='
 : "${SM_WINOUT:=}"
 WINOUT="$SM_WINOUT"
 for f in 'Theme - Merge/Merge Base.sublime-theme' 'Theme - Merge/Merge Dark Base.sublime-theme'; do
-    a="$WINOUT/$f"; b="$ROOT/home/.config/sublime-merge/Packages/$f"
+    a="$WINOUT/$f"; b="$DATA/Packages/$f"
     if [ -f "$a" ] && [ -f "$b" ]; then
         if diff -q <(tr -d '\r' < "$a") <(tr -d '\r' < "$b") >/dev/null; then
             printf '  IDENTICAL  %s\n' "$f"
@@ -92,7 +103,7 @@ done
 
 echo
 echo '=== 10. JSON validity of every generated file ==='
-python3 - "$ROOT/home/.config/sublime-merge/Packages" <<'PY'
+python3 - "$DATA/Packages" <<'PY'
 import json, re, sys, pathlib
 root = pathlib.Path(sys.argv[1])
 bad = 0
@@ -117,5 +128,5 @@ echo
 echo '=== 11. uninstall ==='
 bash "$SRC/install-monokai-merge.sh" \
     --merge-dir "$ROOT/opt/sublime_merge" \
-    --data-dir "$ROOT/home/.config/sublime-merge" --uninstall
-echo "  files left in Theme - Merge: $(find "$ROOT/home/.config/sublime-merge/Packages/Theme - Merge" -maxdepth 1 -type f | wc -l)"
+    --data-dir "$DATA" --uninstall
+echo "  files left in Theme - Merge: $(find "$DATA/Packages/Theme - Merge" -maxdepth 1 -type f | wc -l)"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Applies the Monokai Pro theme to an unregistered Sublime Merge on Linux, including the
+# Applies the Monokai Pro theme to an unregistered Sublime Merge on Linux or macOS, including the
 # three surfaces that no theme rule reaches on its own.
 #
 # Sublime Merge gates the "theme" setting behind a license, so the active theme is always
@@ -54,19 +54,28 @@ step() { printf '  %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 # ---------------------------------------------------------------- locate dirs
-if [ -z "$DATA_DIR" ]; then
+if [ "$(uname -s)" = "Darwin" ]; then
+    data_candidates=("$HOME/Library/Application Support/Sublime Merge")
+    merge_candidates=("/Applications/Sublime Merge.app/Contents/MacOS"
+                      "$HOME/Applications/Sublime Merge.app/Contents/MacOS")
+else
     config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
-    for candidate in "$config_home/sublime-merge" "$config_home/sublime_merge" \
-                     "$HOME/.var/app/com.sublimemerge.App/config/sublime-merge"; do
+    data_candidates=("$config_home/sublime-merge" "$config_home/sublime_merge"
+                     "$HOME/.var/app/com.sublimemerge.App/config/sublime-merge")
+    merge_candidates=(/opt/sublime_merge /usr/lib/sublime-merge /usr/share/sublime-merge
+                      /var/lib/flatpak/app/com.sublimemerge.App/current/active/files/sublime_merge)
+fi
+
+if [ -z "$DATA_DIR" ]; then
+    for candidate in "${data_candidates[@]}"; do
         if [ -d "$candidate" ]; then DATA_DIR="$candidate"; break; fi
     done
     # nothing found: use the conventional location and create it
-    DATA_DIR="${DATA_DIR:-$config_home/sublime-merge}"
+    DATA_DIR="${DATA_DIR:-${data_candidates[0]}}"
 fi
 
 if [ -z "$MERGE_DIR" ]; then
-    for candidate in /opt/sublime_merge /usr/lib/sublime-merge /usr/share/sublime-merge \
-                     /var/lib/flatpak/app/com.sublimemerge.App/current/active/files/sublime_merge; do
+    for candidate in "${merge_candidates[@]}"; do
         if [ -f "$candidate/Packages/Theme - Merge.sublime-package" ]; then
             MERGE_DIR="$candidate"; break
         fi
@@ -202,7 +211,10 @@ END {
 }
 '
 awk -v MODE=scheme "$RESOLVER" "$UPSTREAM_SCHEME" \
-    | sed "0,/\"name\"[[:space:]]*:[[:space:]]*\"[^\"]*\"/s//\"name\": \"Monokai Plus Merge\"/" \
+    | awk '!done && match($0, /"name"[[:space:]]*:[[:space:]]*"[^"]*"/) {
+        $0 = substr($0, 1, RSTART - 1) "\"name\": \"Monokai Plus Merge\"" substr($0, RSTART + RLENGTH)
+        done = 1
+    } { print }' \
     > "$USER_DIR/$SCHEME_NAME"
 [ -s "$USER_DIR/$SCHEME_NAME" ] || die "failed to generate the color scheme"
 
